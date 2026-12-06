@@ -64,8 +64,8 @@ func (m *MetaClient) fetchFullHistoryOnCreate(ctx context.Context, params bridge
 			// more, the next page may switch over to the unencrypted predecessor thread.
 			cursor = resp.Cursor
 		}
-	} else {
-		if resp == nil || len(resp.Messages) == 0 || !resp.HasMore {
+	} else if resp != nil && len(resp.Messages) > 0 {
+		if !resp.HasMore {
 			return resp, nil
 		}
 		oldest := resp.Messages[0]
@@ -74,6 +74,10 @@ func (m *MetaClient) fetchFullHistoryOnCreate(ctx context.Context, params bridge
 			return resp, nil
 		}
 		fbCursor = &messengerHistoryCursor{Timestamp: oldest.Timestamp.UnixMilli(), MessageID: parsed.ID}
+	} else {
+		// Nothing was bundled with the room creation (for example when the room is created by a
+		// command instead of a sync event), so start paging from the newest message.
+		fbCursor = &messengerHistoryCursor{}
 	}
 	if resp == nil {
 		resp = &bridgev2.FetchMessagesResponse{Forward: true}
