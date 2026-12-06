@@ -197,6 +197,11 @@ func (m *MetaClient) FetchMessages(ctx context.Context, params bridgev2.FetchMes
 		return nil, bridgev2.ErrNotLoggedIn
 	}
 	if m.wantsFullHistoryOnCreate(params) {
+		release, err := m.Main.acquireHistoryOnCreateSlot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
 		return m.fetchFullHistoryOnCreate(ctx, params)
 	}
 	return m.fetchMessages(ctx, params)

@@ -168,3 +168,22 @@ func sortAndDedupHistory(messages []*bridgev2.BackfillMessage) []*bridgev2.Backf
 		return false
 	})
 }
+
+// acquireHistoryOnCreateSlot waits until fewer than history_on_create.max_parallel rooms are
+// fetching their history. When a login first syncs its whole chat list, every chat gets a room at
+// once, and paging through all of their histories in parallel is a quick way to get rate limited.
+func (m *MetaConnector) acquireHistoryOnCreateSlot(ctx context.Context) (func(), error) {
+	limit := m.Config.HistoryOnCreate.MaxParallel
+	if limit <= 0 {
+		return func() {}, nil
+	}
+	m.historyOnCreateSlotsOnce.Do(func() {
+		m.historyOnCreateSlots = make(chan struct{}, limit)
+	})
+	select {
+	case m.historyOnCreateSlots <- struct{}{}:
+		return func() { <-m.historyOnCreateSlots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}

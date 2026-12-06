@@ -42,6 +42,8 @@ type HistoryOnCreateConfig struct {
 	Enabled    bool          `yaml:"enabled"`
 	BatchSize  int           `yaml:"batch_size"`
 	BatchDelay time.Duration `yaml:"batch_delay"`
+	// MaxParallel limits how many rooms fetch their history at the same time (0 = no limit).
+	MaxParallel int `yaml:"max_parallel"`
 }
 
 type ThreadBackfillConfig struct {
@@ -88,6 +90,7 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Bool, "history_on_create", "enabled")
 	helper.Copy(up.Int, "history_on_create", "batch_size")
 	helper.Copy(up.Str|up.Int, "history_on_create", "batch_delay")
+	helper.Copy(up.Int, "history_on_create", "max_parallel")
 }
 
 func (m *MetaConnector) GetConfig() (string, any, up.Upgrader) {

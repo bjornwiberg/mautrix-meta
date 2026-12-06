@@ -56,3 +56,6 @@ history_on_create:
   batch_size: 100
   # Delay between pages (to avoid rate limiting)
   batch_delay: 1s
+  # Maximum number of rooms fetching their history at the same time (0 for no limit). Matters
+  # when a login syncs its whole chat list and many rooms are created at once.
+  max_parallel: 1
