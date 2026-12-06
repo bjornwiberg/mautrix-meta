@@ -154,6 +154,7 @@ func (m *MetaClient) chatInfoFromExistingRoom(ctx context.Context, portal *bridg
 			TotalMemberCount: len(memberMap),
 			MemberMap:        memberMap,
 		},
-		Type: &roomType,
+		Type:        &roomType,
+		CanBackfill: true,
 	}, nil
 }
