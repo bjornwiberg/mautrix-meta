@@ -99,16 +99,23 @@ func fnRebuildPortal(ce *commands.Event) {
 	}
 	portalKey := ce.Portal.PortalKey
 	oldMXID := ce.Portal.MXID
+	// The bridged messages have to be forgotten too, otherwise backfill drops every fetched
+	// message as a duplicate and the new room stays empty. Message.DeleteInChunks can't be used:
+	// it is only a pre-step for huge portals on SQLite (normally the portal row's cascade deletes
+	// the messages), so it does nothing here.
+	if _, err = ce.Bridge.DB.Message.GetDB().Exec(ce.Ctx,
+		"DELETE FROM message WHERE bridge_id=$1 AND room_id=$2 AND room_receiver=$3",
+		ce.Bridge.DB.BridgeID, portalKey.ID, portalKey.Receiver,
+	); err != nil {
+		ce.Log.Err(err).Msg("Failed to delete old messages while rebuilding portal")
+		ce.Reply("Failed to forget the old messages, not rebuilding: %v", err)
+		return
+	}
 	if err = ce.Portal.RemoveMXID(ce.Ctx); err != nil {
 		ce.Reply("Failed to remove portal mxid: %v", err)
 		return
 	}
 	ce.MessageStatus.DisableMSS = true
-	// The bridged messages have to be forgotten too, otherwise the new room is treated as
-	// already having them and only newer messages are backfilled.
-	if err = ce.Bridge.DB.Message.DeleteInChunks(ce.Ctx, portalKey); err != nil {
-		ce.Log.Err(err).Msg("Failed to delete old messages while rebuilding portal")
-	}
 	if err = ce.Bot.DeleteRoom(ce.Ctx, oldMXID, false); err != nil {
 		ce.Log.Err(err).Msg("Failed to clean up old room while rebuilding portal")
 	}
