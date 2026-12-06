@@ -196,6 +196,13 @@ func (m *MetaClient) FetchMessages(ctx context.Context, params bridgev2.FetchMes
 	if m.Client == nil {
 		return nil, bridgev2.ErrNotLoggedIn
 	}
+	if m.wantsFullHistoryOnCreate(params) {
+		return m.fetchFullHistoryOnCreate(ctx, params)
+	}
+	return m.fetchMessages(ctx, params)
+}
+
+func (m *MetaClient) fetchMessages(ctx context.Context, params bridgev2.FetchMessagesParams) (*bridgev2.FetchMessagesResponse, error) {
 	if params.Portal.Metadata.(*metaid.PortalMetadata).ThreadType.IsWhatsApp() {
 		return m.fetchMixedHistory(ctx, params)
 	}

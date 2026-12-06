@@ -34,7 +34,14 @@ type Config struct {
 	LogRedactedLoginResponses bool `yaml:"log_redacted_login_responses"`
 	E2EEBackfill              bool `yaml:"e2ee_backfill"`
 
-	ThreadBackfill ThreadBackfillConfig `yaml:"thread_backfill"`
+	ThreadBackfill  ThreadBackfillConfig  `yaml:"thread_backfill"`
+	HistoryOnCreate HistoryOnCreateConfig `yaml:"history_on_create"`
+}
+
+type HistoryOnCreateConfig struct {
+	Enabled    bool          `yaml:"enabled"`
+	BatchSize  int           `yaml:"batch_size"`
+	BatchDelay time.Duration `yaml:"batch_delay"`
 }
 
 type ThreadBackfillConfig struct {
@@ -78,6 +85,9 @@ func upgradeConfig(helper up.Helper) {
 	helper.Copy(up.Bool, "e2ee_backfill")
 	helper.Copy(up.Int, "thread_backfill", "batch_count")
 	helper.Copy(up.Str|up.Int, "thread_backfill", "batch_delay")
+	helper.Copy(up.Bool, "history_on_create", "enabled")
+	helper.Copy(up.Int, "history_on_create", "batch_size")
+	helper.Copy(up.Str|up.Int, "history_on_create", "batch_delay")
 }
 
 func (m *MetaConnector) GetConfig() (string, any, up.Upgrader) {
