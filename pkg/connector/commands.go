@@ -1,10 +1,14 @@
 package connector
 
 import (
+	"context"
+	"fmt"
 	"time"
 
+	"maunium.net/go/mautrix/bridgev2"
 	"maunium.net/go/mautrix/bridgev2/commands"
 	"maunium.net/go/mautrix/bridgev2/database"
+	"maunium.net/go/mautrix/event"
 
 	"go.mau.fi/mautrix-meta/pkg/messagix/table"
 	"go.mau.fi/mautrix-meta/pkg/metaid"
@@ -76,8 +80,15 @@ func fnRebuildPortal(ce *commands.Event) {
 		ce.Log.Err(err).Msg("Failed to find login for room")
 		return
 	}
-	// Make sure the chat can still be fetched before removing anything.
-	info, err := login.Client.GetChatInfo(ce.Ctx, ce.Portal)
+	// Make sure the chat info is available before removing anything.
+	var info *bridgev2.ChatInfo
+	if ce.Portal.Metadata.(*metaid.PortalMetadata).ThreadType.IsWhatsApp() {
+		info, err = login.Client.GetChatInfo(ce.Ctx, ce.Portal)
+	} else {
+		// Info for plain Messenger threads only arrives in sync events and can't be requested,
+		// so reuse what the portal and its current room already have.
+		info, err = login.Client.(*MetaClient).chatInfoFromExistingRoom(ce.Ctx, ce.Portal)
+	}
 	if err != nil {
 		ce.Log.Err(err).Msg("Failed to get chat info for rebuilding portal")
 		ce.Reply("Failed to get chat info: %v", err)
@@ -113,4 +124,36 @@ func fnRebuildPortal(ce *commands.Event) {
 		return
 	}
 	ce.Reply("Rebuilt the portal as [%s](%s)", portal.Name, portal.MXID.URI().MatrixToURL())
+}
+
+// chatInfoFromExistingRoom builds the chat info needed to create a room again from the member list
+// of the current room. The name, topic and avatar are kept in the portal itself.
+func (m *MetaClient) chatInfoFromExistingRoom(ctx context.Context, portal *bridgev2.Portal) (*bridgev2.ChatInfo, error) {
+	members, err := m.Main.Bridge.Matrix.GetMembers(ctx, portal.MXID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get members of current room: %w", err)
+	}
+	memberMap := make(bridgev2.ChatMemberMap, len(members)+1)
+	self := m.makeEventSender(metaid.ParseUserLoginID(m.UserLogin.ID))
+	memberMap[self.Sender] = bridgev2.ChatMember{EventSender: self, Membership: event.MembershipJoin}
+	for userID, member := range members {
+		if member.Membership != event.MembershipJoin {
+			continue
+		}
+		ghostID, ok := m.Main.Bridge.Matrix.ParseGhostMXID(userID)
+		if !ok {
+			continue
+		}
+		sender := m.makeEventSender(metaid.ParseUserID(ghostID))
+		memberMap[sender.Sender] = bridgev2.ChatMember{EventSender: sender, Membership: event.MembershipJoin}
+	}
+	roomType := portal.RoomType
+	return &bridgev2.ChatInfo{
+		Members: &bridgev2.ChatMemberList{
+			IsFull:           true,
+			TotalMemberCount: len(memberMap),
+			MemberMap:        memberMap,
+		},
+		Type: &roomType,
+	}, nil
 }
